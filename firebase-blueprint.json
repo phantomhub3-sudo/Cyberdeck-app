@@ -1,0 +1,43 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "User Profile",
+      "description": "Stores user information, scores, and role.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "photoURL": { "type": "string" },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "score": { "type": "number" },
+        "completedLabs": { "type": "array", "items": { "type": "string" } },
+        "lastActive": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "role", "score"]
+    },
+    "LabProgress": {
+      "title": "Lab Progress",
+      "description": "Tracks progress for a specific lab module.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "labId": { "type": "string" },
+        "status": { "type": "string", "enum": ["in-progress", "completed"] },
+        "completedTasks": { "type": "array", "items": { "type": "string" } },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "labId", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profile documents."
+    },
+    "/lab_progress/{progressId}": {
+      "schema": "LabProgress",
+      "description": "Tracks individual lab progress."
+    }
+  }
+}

@@ -1,0 +1,105 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId (UID)
+    // Fields:
+    //   - uid: string (required, immutable) - Firebase Auth UID
+    //   - displayName: string (required) - User's display name
+    //   - email: string (required, immutable) - User's email address
+    //   - photoURL: string (optional) - User's photo URL
+    //   - role: string (required) - 'user' or 'admin'
+    //   - score: number (required) - User's total score
+    //   - completedLabs: list (optional) - IDs of completed labs
+    //   - lastActive: string (optional) - ISO 8601 timestamp
+    //
+    // Collection: lab_progress
+    // Document ID: progressId (userId_labId)
+    // Fields:
+    //   - uid: string (required, immutable) - User's UID
+    //   - labId: string (required, immutable) - Lab ID
+    //   - status: string (required) - 'in-progress' or 'completed'
+    //   - completedTasks: list (optional) - IDs of completed tasks
+    //   - updatedAt: string (required) - ISO 8601 timestamp
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+         (request.auth.token.email == "sridarshan260108@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasOnlyAllowedFields(['uid', 'displayName', 'email', 'photoURL', 'role', 'score', 'completedLabs', 'lastActive']) &&
+             data.uid == request.auth.uid &&
+             data.displayName is string && data.displayName.size() > 0 && data.displayName.size() < 100 &&
+             data.email == request.auth.token.email &&
+             data.role in ['user', 'admin'] &&
+             data.score is number && data.score >= 0;
+    }
+
+    function isValidLabProgress(data) {
+      return hasOnlyAllowedFields(['uid', 'labId', 'status', 'completedTasks', 'updatedAt']) &&
+             data.uid == request.auth.uid &&
+             data.labId is string && data.labId.size() > 0 &&
+             data.status in ['in-progress', 'completed'] &&
+             data.updatedAt is string;
+    }
+
+    // ===============================================================
+    // Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      // Allow public read for leaderboard, but strictly limit writes.
+      // NOTE: This allows public access to displayName and score.
+      // In a production app, you should split PII (email) into a private collection.
+      allow read: if true; 
+      
+      allow create: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data) && 
+                    (request.resource.data.role == 'user' || isAdmin());
+      
+      allow update: if isAuthenticated() && (
+        (isOwner(userId) && isValidUser(request.resource.data) && request.resource.data.role == resource.data.role) ||
+        isAdmin()
+      );
+    }
+
+    match /lab_progress/{progressId} {
+      // Allow public read for demo purposes, but only owners/admins can write.
+      allow read: if true;
+      allow create: if isAuthenticated() && isValidLabProgress(request.resource.data);
+      allow update: if isAuthenticated() && (isOwner(resource.data.uid) || isAdmin()) && isValidLabProgress(request.resource.data);
+    }
+  }
+}
